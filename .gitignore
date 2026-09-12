@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+__MACOSX/
+
+# MATLAB temporary files
+*.asv
+*.autosave
+*.m~
+
+# Temporary files
+*.tmp
+*.bak
+*.log
+
+# Generated outputs
+html/
+figures/
+results/
+
+# Editors
+.vscode/

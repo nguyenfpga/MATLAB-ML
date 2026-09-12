@@ -1,0 +1,16 @@
+function Top3 = getTop3ByAge(AgeSex)
+ages = ["35–44 years","45–54 years","55–64 years", ...
+        "65–74 years","75–84 years","85–94 years", ...
+        "95 years and over"];
+
+Top3 = AgeSex([],:);
+for i = 1:length(ages)
+    A = AgeSex(AgeSex.Jurisdiction == "Australia" & ...
+               AgeSex.Sex == "Persons" & ...
+               AgeSex.AgeGroup == ages(i) & ...
+               AgeSex.Cause ~= "All causes", :);
+    A = sortrows(A,"Deaths","descend");
+    Top3 = [Top3; A(1:min(3,height(A)),:)];
+
+end
+end
