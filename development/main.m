@@ -1,15 +1,19 @@
+%% Setup
+root = fileparts(fileparts(mfilename("fullpath")));
+addpath(genpath(fullfile(root,"functions")));
+data = @(name) fullfile(root,"data",name);
 % Load data from the files into tables
 % FILE NAME
-file1 = "data/Revisions to causes of death, 2022F 2023R 2024PR.xlsx";
-file2 = "data/Underlying causes of death (Australia).xlsx";
-file3 = "data/Underlying causes of death (Australian Capital Territory).xlsx";
-file4 = "data/Underlying causes of death (New South Wales).xlsx";
-file5 = "data/Underlying causes of death (Northern Territory).xlsx";
-file6 = "data/Underlying causes of death (Queensland).xlsx";
-file7 = "data/Underlying causes of death (South Australia).xlsx";
-file8 = "data/Underlying causes of death (Tasmania).xlsx";
-file9 = "data/Underlying causes of death (Victoria).xlsx";
-file10 = "data/Underlying causes of death (Western Australia).xlsx";
+file1  = data("Revisions to causes of death, 2022F 2023R 2024PR.xlsx");
+file2  = data("Underlying causes of death (Australia).xlsx");
+file3  = data("Underlying causes of death (Australian Capital Territory).xlsx");
+file4  = data("Underlying causes of death (New South Wales).xlsx");
+file5  = data("Underlying causes of death (Northern Territory).xlsx");
+file6  = data("Underlying causes of death (Queensland).xlsx");
+file7  = data("Underlying causes of death (South Australia).xlsx");
+file8  = data("Underlying causes of death (Tasmania).xlsx");
+file9  = data("Underlying causes of death (Victoria).xlsx");
+file10 = data("Underlying causes of death (Western Australia).xlsx");
 
 %% Section 1
 % Only extract data from table 1, table 2, table 3 since we only care about
