@@ -25,9 +25,8 @@ DATE = "";
 % identify groups that may benefit from targeted public health strategies.
 %
 % This project will use ABS Causes of Death data from 2015-2024 to identify
-% the three leading underlying causes of death within each available age
-% group. We will examine changes in their rankings and death counts over
-% time and compare patterns between sexes and states or territories. Death
+% how have the causes identified as leading causes in 2024 changed 
+% from 2015–2024 across age, sex and Australian jurisdictions?. Death
 % rates will be used where available to account for differences in
 % population size.
 
