@@ -138,4 +138,5 @@ AgeYear = innerjoin(AgeYear,total, "Keys",["Jurisdiction","Year","AgeGroup"]);
 AgeYear.DeathRatio = 100 * AgeYear.Deaths ./ AgeYear.AllDeaths;
 
 
-
+Top3Death = getTop3ByAge(AgeSex)
+analyzeYearSex(YearSex,"Intentional self-harm [suicide]")

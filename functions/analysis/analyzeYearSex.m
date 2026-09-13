@@ -1,6 +1,6 @@
 function [mdl,D] = analyzeYearSex(YearSex,cause)
-D = YearSex(YearSex.Cause == cause & YearSex.Sex ~= "Persons" & ...
-            YearSex.Jurisdiction ~= "Australia",:);
+D = getYearSexCause(YearSex,cause);
+D = D(D.Sex ~= "Persons" & D.Jurisdiction ~= "Australia",:);
 if height(D) == 0
     fprintf("No YearSex data for: %s\n",cause);
     mdl = [];
