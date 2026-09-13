@@ -1,0 +1,6 @@
+function T = modelSummary(mdl,cause,analysis)
+p = coefTest(mdl);
+T = table(string(cause),string(analysis),mdl.NumObservations, ...
+    mdl.Rsquared.Ordinary,mdl.Rsquared.Adjusted,mdl.RMSE,p, ...
+    'VariableNames', {'Cause','Analysis','N','R2','AdjustedR2','RMSE','ModelP'});
+end

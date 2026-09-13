@@ -16,12 +16,6 @@ file9  = data("Underlying causes of death (Victoria).xlsx");
 file10 = data("Underlying causes of death (Western Australia).xlsx");
 
 %% Section 1
-% Only extract data from table 1, table 2, table 3 since we only care about
-% underlying-cause data
-% REVISION DATA
-T2022 = extractABSData(file1,"Table 1","Australia","A6:M1964");
-T2023 = extractABSData(file1,"Table 2","Australia","A6:M1964");
-T2024 = extractABSData(file1,"Table 3","Australia","A6:M1964");
 
 % AUS DATA
 AUS2 = extractABSData(file2,"Table 1.2","Australia","A5:AF1959"); % year + sex
@@ -138,5 +132,37 @@ AgeYear = innerjoin(AgeYear,total, "Keys",["Jurisdiction","Year","AgeGroup"]);
 AgeYear.DeathRatio = 100 * AgeYear.Deaths ./ AgeYear.AllDeaths;
 
 
-Top3Death = getTop3ByAge(AgeSex)
-analyzeYearSex(YearSex,"Intentional self-harm [suicide]")
+Top3Death = getTop3ByAge(AgeSex);
+
+
+selectedCauses = [
+    "Intentional self-harm [suicide] (X60-X84, Y87.0)"
+    "Ischaemic heart diseases (I20-I25)"
+    "Dementia, including Alzheimer's disease (F01, F03, G30)"
+    "Malignant neoplasm of trachea, bronchus and lung (C33, C34)"
+    ];
+
+Results = table;
+for i = 1:length(selectedCauses)
+
+    cause = selectedCauses(i);
+
+    % Year vs Sex
+    [mdl,D] = analyzeYearSex(YearSex,cause);
+    Results = [Results;
+        modelSummary(mdl,cause,"Year-Sex")];
+
+    % Age vs Sex
+    [mdl,D] = analyzeAgeSex(AgeSex,cause);
+    Results = [Results;
+        modelSummary(mdl,cause,"Age-Sex")];
+
+    % Age vs Year
+    [mdl,D] = analyzeAgeYear(AgeYear,cause);
+    Results = [Results;
+        modelSummary(mdl,cause,"Age-Year")];
+
+end
+
+disp(Results)
+

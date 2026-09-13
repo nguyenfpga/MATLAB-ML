@@ -1,19 +1,16 @@
-%% Statistical Analysis
-
-% ELEC2103 Assignment Semester 2 2020
+%% ELEC2103 Assignment Semester 2 2026
 
 %% Students Details
 
 NAME = "David Dang";
 SID = "550893158";
-Contribution_Percentage_1= 50; % Indicate your contribution percentage
+Contribution_Percentage_1 = 50; % Indicate your contribution percentage
 
 NAME2 = "";
 SID2 = "";
-Contribution_Percentage_2= 50; % Indicate your contribution percentage
+Contribution_Percentage_2 = 50; % Indicate your contribution percentage
 
 DATE = "";
-
 
 
 %% Part 1
@@ -24,19 +21,21 @@ DATE = "";
 % patterns may change over time. Understanding these differences can help
 % identify groups that may benefit from targeted public health strategies.
 %
-% This project will use ABS Causes of Death data from 2015-2024 to identify
-% how have the causes identified as leading causes in 2024 changed 
-% from 2015–2024 across age, sex and Australian jurisdictions?. Death
-% rates will be used where available to account for differences in
-% population size.
+% This project uses ABS Causes of Death data to investigate how causes
+% identified as leading causes in 2024 have changed from 2015 to 2024
+% across age groups, sex and Australian jurisdictions. Death rates are
+% used where available to account for differences in population size.
+% Where historical rates are unavailable, the proportion of all deaths
+% attributed to a cause (DeathRatio) is used to examine trends.
+
 
 % 2. Resources
 %
 % 2.1 Data Source
 %
 % The data come from the Australian Bureau of Statistics (ABS), Causes of
-% Death, Australia, 2024 release. We will use the national and relevant
-% state and territory underlying-cause data cubes.
+% Death, Australia, 2024 release. We use the national and relevant state
+% and territory underlying-cause data cubes.
 %
 % The ABS compiles these statistics from death registrations supplied by
 % state and territory Registries of Births, Deaths and Marriages. Causes
@@ -45,6 +44,7 @@ DATE = "";
 %
 % Source:
 % https://www.abs.gov.au/statistics/health/causes-death/causes-death-australia/2024
+
 
 % 2.2 Data Characteristics
 %
@@ -61,7 +61,7 @@ DATE = "";
 %   85-94 and 95 years and over.
 %
 % - Sex: nominal categorical variable containing male and female.
-%   "Persons" is the combined total and will not be treated as a separate
+%   "Persons" is the combined total and is not treated as a separate
 %   sex in comparisons.
 %
 % - Underlying cause and ICD-10 code: nominal categorical variables
@@ -71,72 +71,389 @@ DATE = "";
 %   causes of death.
 %
 % - Death rate: continuous numerical variable, usually expressed as deaths
-%   per 100,000 people, used to compare groups of different population sizes.
+%   per 100,000 people, used to compare groups of different population
+%   sizes.
 %
 % - State or territory: nominal categorical variable based on the person's
 %   usual place of residence.
 %
+% The age-year tables track causes identified as leading causes in 2024
+% backwards through 2015-2024. Therefore, they show historical trends of
+% the 2024 leading causes rather than the actual top three causes in every
+% historical year.
+%
+% Australia and "Persons" are aggregate categories. They are excluded
+% from regression models when the corresponding states/territories or
+% individual sexes are included, avoiding overlapping observations.
+%
+% Some age-specific death rates are unavailable or not published,
+% particularly for small populations. These missing observations are
+% excluded from rate-based regression.
+%
 % Recent figures may be revised as coronial investigations are completed.
-% This will be considered when interpreting the results.
+% This is considered when interpreting the results.
+
 
 
 %% Part 2
 
-%% Section 1
-% Write a sub-routine to load some or all of the data (from one of the datasets) into a useable format in
-% MATLAB.
+%% Section 1 - Data Loading and Pre-processing
+% Custom functions are used to load the ABS Excel files and convert them
+% into usable MATLAB tables.
+%
+% Three cleaned datasets are created:
+%
+% YearSex - cause of death by year, sex and jurisdiction.
+% AgeSex  - cause of death by age, sex and jurisdiction in 2024.
+% AgeYear - causes identified as leading in 2024 tracked from 2015-2024.
+%
+% National, state and territory datasets are combined so that the same
+% analysis functions can be reused across jurisdictions.
+
+
+%% Setup
+
+root = fileparts(mfilename("fullpath"));
+addpath(genpath(fullfile(root,"functions")));
+data = @(name) fullfile(root,"data",name);
+
+% FILE NAMES
+
+file2  = data("Underlying causes of death (Australia).xlsx");
+file3  = data("Underlying causes of death (Australian Capital Territory).xlsx");
+file4  = data("Underlying causes of death (New South Wales).xlsx");
+file5  = data("Underlying causes of death (Northern Territory).xlsx");
+file6  = data("Underlying causes of death (Queensland).xlsx");
+file7  = data("Underlying causes of death (South Australia).xlsx");
+file8  = data("Underlying causes of death (Tasmania).xlsx");
+file9  = data("Underlying causes of death (Victoria).xlsx");
+file10 = data("Underlying causes of death (Western Australia).xlsx");
+
+
+% AUS DATA
+
+AUS2 = extractABSData(file2,"Table 1.2","Australia","A5:AF1959"); % year + sex
+AUS3 = extractABSData(file2,"Table 1.3","Australia","A5:G157");   % age + sex (2024)
+AUS4 = extractABSData(file2,"Table 1.4","Australia","A5:L73");    % age + year
+
+AUS2clean = cleanYearSex(AUS2);
+AUS3clean = cleanAgeSex(AUS3);
+AUS4clean = cleanAgeYear(AUS4);
+
+
+% ACT DATA
+
+ACT2 = extractABSData(file3,"Table 9.2","Australian Capital Territory","A5:AF1961");
+ACT3 = extractABSData(file3,"Table 9.3","Australian Capital Territory","A5:G121");
+ACT4 = extractABSData(file3,"Table 9.4","Australian Capital Territory","A5:L66");
+
+ACT2clean = cleanYearSex(ACT2);
+ACT3clean = cleanAgeSex(ACT3);
+ACT4clean = cleanAgeYear(ACT4);
+
+
+% NSW DATA
+
+NSW2 = extractABSData(file4,"Table 2.2","New South Wales","A5:AF1961");
+NSW3 = extractABSData(file4,"Table 2.3","New South Wales","A5:G152");
+NSW4 = extractABSData(file4,"Table 2.4","New South Wales","A5:L75");
+
+NSW2clean = cleanYearSex(NSW2);
+NSW3clean = cleanAgeSex(NSW3);
+NSW4clean = cleanAgeYear(NSW4);
+
+
+% NORTHERN TERRITORY DATA
+
+NT2 = extractABSData(file5,"Table 8.2","Northern Territory","A5:AF1961");
+NT3 = extractABSData(file5,"Table 8.3","Northern Territory","A5:G128");
+NT4 = extractABSData(file5,"Table 8.4","Northern Territory","A5:L66");
+
+NT2clean = cleanYearSex(NT2);
+NT3clean = cleanAgeSex(NT3);
+NT4clean = cleanAgeYear(NT4);
+
+
+% QUEENSLAND DATA
+
+QLD2 = extractABSData(file6,"Table 4.2","Queensland","A5:AF1962");
+QLD3 = extractABSData(file6,"Table 4.3","Queensland","A5:G148");
+QLD4 = extractABSData(file6,"Table 4.4","Queensland","A5:L76");
+
+QLD2clean = cleanYearSex(QLD2);
+QLD3clean = cleanAgeSex(QLD3);
+QLD4clean = cleanAgeYear(QLD4);
+
+
+% SOUTH AUSTRALIA DATA
+
+SA2 = extractABSData(file7,"Table 5.2","South Australia","A5:AF1961");
+SA3 = extractABSData(file7,"Table 5.3","South Australia","A5:G132");
+SA4 = extractABSData(file7,"Table 5.4","South Australia","A5:L70");
+
+SA2clean = cleanYearSex(SA2);
+SA3clean = cleanAgeSex(SA3);
+SA4clean = cleanAgeYear(SA4);
+
+
+% TASMANIA DATA
+
+TAS2 = extractABSData(file8,"Table 7.2","Tasmania","A5:AF1961");
+TAS3 = extractABSData(file8,"Table 7.3","Tasmania","A5:G122");
+TAS4 = extractABSData(file8,"Table 7.4","Tasmania","A5:L68");
+
+TAS2clean = cleanYearSex(TAS2);
+TAS3clean = cleanAgeSex(TAS3);
+TAS4clean = cleanAgeYear(TAS4);
+
+
+% VICTORIA DATA
+
+VIC2 = extractABSData(file9,"Table 3.2","Victoria","A5:AF1961");
+VIC3 = extractABSData(file9,"Table 3.3","Victoria","A5:G158");
+VIC4 = extractABSData(file9,"Table 3.4","Victoria","A5:L75");
+
+VIC2clean = cleanYearSex(VIC2);
+VIC3clean = cleanAgeSex(VIC3);
+VIC4clean = cleanAgeYear(VIC4);
+
+
+% WESTERN AUSTRALIA DATA
+
+WA2 = extractABSData(file10,"Table 6.2","Western Australia","A5:AF1962");
+WA3 = extractABSData(file10,"Table 6.3","Western Australia","A5:G138");
+WA4 = extractABSData(file10,"Table 6.4","Western Australia","A5:L75");
+
+WA2clean = cleanYearSex(WA2);
+WA3clean = cleanAgeSex(WA3);
+WA4clean = cleanAgeYear(WA4);
+
+
+% Combine jurisdictions
+
+YearSex = [AUS2clean; NSW2clean; VIC2clean; QLD2clean; SA2clean; ...
+           WA2clean; TAS2clean; NT2clean; ACT2clean];
+
+AgeSex = [AUS3clean; NSW3clean; VIC3clean; QLD3clean; SA3clean; ...
+          WA3clean; TAS3clean; NT3clean; ACT3clean];
+
+AgeYear = [AUS4clean; NSW4clean; VIC4clean; QLD4clean; SA4clean; ...
+           WA4clean; TAS4clean; NT4clean; ACT4clean];
 
 
 
-%% Section Two
-% Write a sub-routine to analyse the data in MATLAB by modelling/fitting it, using regression, classification,
-% ANOVA or other machine learning methods. You may wish to pre-process the data in order to extract
-% some interesting values or variables of merit. Briefly explain your model.
+%% Section 2 - Regression Analysis
+% Three multiple linear regression models are used.
+%
+% 1. Year-Sex model:
+%    DeathRatio ~ Year0 + Sex + Jurisdiction
+%
+%    This examines whether the proportion of deaths attributed to a cause
+%    changes over time and differs between sexes and jurisdictions.
+%
+% 2. Age-Sex model:
+%    Rate ~ AgeGroup + Sex + Jurisdiction
+%
+%    This examines differences in published death rates between age
+%    groups, sexes and jurisdictions in 2024.
+%
+% 3. Age-Year model:
+%    DeathRatio ~ Year0 + AgeGroup + Jurisdiction
+%
+%    This examines historical changes in the proportion of deaths
+%    attributed to a selected cause across age groups and jurisdictions.
+%
+% Australia and combined-sex "Persons" observations are excluded from
+% regression models containing their component observations.
 
 
-%% Section Three
-% Write a sub-routine that makes some assessment of the statistical errors or goodness-of-fit of your model
-% and returns or prints them in your report. Explain these figures.
+% Create DeathRatio for YearSex
+%
+% DeathRatio = 100 * Cause Deaths / Total Deaths
 
-%% Section Four 
-% Make appropriate use of plots and/or charts in your report.
+total = YearSex(YearSex.Cause == "Total deaths", ...
+    ["Jurisdiction","Year","Sex","Deaths"]);
 
-%% Section Five
-% In your main script, include a call to at least one custom function that you have written in a separate
-% m-file.
+total = renamevars(total,"Deaths","AllDeaths");
 
+YearSex = innerjoin(YearSex,total, ...
+    "Keys",["Jurisdiction","Year","Sex"]);
 
-%% Section Six
-% Put your analysis in a publishable MATLAB script that runs without errors. Build on the provided m-file
-% stub elec2103a.m.
+YearSex.DeathRatio = 100 * YearSex.Deaths ./ YearSex.AllDeaths;
 
 
-%% Part 3 
+% Create DeathRatio for AgeYear
+
+total = AgeYear(AgeYear.Cause == "All causes", ...
+    ["Jurisdiction","Year","AgeGroup","Deaths"]);
+
+total = renamevars(total,"Deaths","AllDeaths");
+
+AgeYear = innerjoin(AgeYear,total, ...
+    "Keys",["Jurisdiction","Year","AgeGroup"]);
+
+AgeYear.DeathRatio = 100 * AgeYear.Deaths ./ AgeYear.AllDeaths;
+
+
+% Identify the top three causes of death for each age group in 2024
+
+Top3Death = getTop3ByAge(AgeSex);
+
+
+% Four representative leading causes with sufficient data coverage are
+% selected for detailed regression analysis. Causes with very limited
+% published age-specific rates are retained in the descriptive data but
+% are not forced into the same multivariable regression models.
+
+selectedCauses = [
+    "Intentional self-harm [suicide] (X60-X84, Y87.0)"
+    "Ischaemic heart diseases (I20-I25)"
+    "Dementia, including Alzheimer's disease (F01, F03, G30)"
+    "Malignant neoplasm of trachea, bronchus and lung (C33, C34)"
+];
+
+
+Results = table;
+
+for i = 1:length(selectedCauses)
+
+    cause = selectedCauses(i);
+
+    % Year vs Sex
+    [mdl,D] = analyzeYearSex(YearSex,cause);
+    Results = [Results;
+        modelSummary(mdl,cause,"Year-Sex")];
+
+    % Age vs Sex
+    [mdl,D] = analyzeAgeSex(AgeSex,cause);
+    Results = [Results;
+        modelSummary(mdl,cause,"Age-Sex")];
+
+    % Age vs Year
+    [mdl,D] = analyzeAgeYear(AgeYear,cause);
+    Results = [Results;
+        modelSummary(mdl,cause,"Age-Year")];
+
+end
+
+
+
+%% Section 3 - Goodness of Fit
+% The modelSummary function extracts several measures of model performance.
+%
+% R2 represents the proportion of variation in the response variable
+% explained by the predictors in the model.
+%
+% Adjusted R2 accounts for both explanatory power and the number of
+% predictors, making it more conservative than ordinary R2.
+%
+% RMSE represents the typical size of the model residuals in the units of
+% the response variable. RMSE should only be directly compared between
+% models using the same response variable and units.
+%
+% ModelP is the p-value for the overall regression model. A small ModelP
+% indicates that the predictors collectively explain significantly more
+% variation than an intercept-only model. It does not imply that every
+% individual predictor is statistically significant.
+
+Results.R2 = round(Results.R2,3);
+Results.AdjustedR2 = round(Results.AdjustedR2,3);
+Results.RMSE = round(Results.RMSE,3);
+
+disp(Results)
+
+
+
+%% Section 4 - Plots and Charts
+% Three plots are used to visualise the main relationships investigated by
+% the regression models.
+%
+% The Year-Sex plot shows changes in DeathRatio over time for males and
+% females.
+%
+% The Age-Sex plot compares published death rates between males and
+% females across age groups.
+%
+% The Age-Year plot shows changes in DeathRatio over time across age
+% groups.
+
+
+% Suicide: historical trend by sex
+plotYearSex(YearSex, ...
+    "Intentional self-harm [suicide] (X60-X84, Y87.0)");
+
+
+% Ischaemic heart disease: death rate by age and sex
+plotAgeSex(AgeSex, ...
+    "Ischaemic heart diseases (I20-I25)");
+
+
+% Ischaemic heart disease: historical trend by age
+plotAgeYear(AgeYear, ...
+    "Ischaemic heart diseases (I20-I25)");
+
+
+
+%% Section 5 - Custom Functions
+% Several custom functions stored in separate m-files are called by this
+% script, including:
+%
+% extractABSData
+% cleanYearSex
+% cleanAgeSex
+% cleanAgeYear
+% getTop3ByAge
+% getYearSexCause
+% analyzeYearSex
+% analyzeAgeSex
+% analyzeAgeYear
+% analyzeModel
+% modelSummary
+% plotYearSex
+% plotAgeSex
+% plotAgeYear
+%
+% These functions separate data loading, cleaning, modelling,
+% goodness-of-fit assessment and visualisation so that the same procedures
+% can be reused for different causes and jurisdictions.
+
+
+
+%% Section 6 - Publishable MATLAB Script
+% The complete analysis is contained in this script and the associated
+% custom function files. The script loads and cleans the source data,
+% performs the regression analyses, reports goodness-of-fit measures and
+% generates the required figures.
+
+
+
+%% Part 3
+% Advanced statistical analysis will be added here.
 
 
 
 %% University of Sydney Statement Concerning Plagiarism
 
 % I certify that:
-
-% (1) I have read and understood the University of Sydney Academic 
-% Dishonesty and Plagiarism Policy  (found by following the  Academic 
-% Honesty link on the Unit web page).';
-
-% (2) I understand that failure to comply with the Student Plagiarism: 
-% Coursework Policy and Procedure can lead to the University commencing 
-% proceedings against me for potential student misconduct under Chapter 8 
-% of the University of Sydney By-Law 1999 (as amended).';
-
-% (3) This Work is substantially my own, and to the extent that any part 
-% of this Work is not my own I have indicated that it is not my own by 
-% Acknowledging the Source of that part or those parts of the Work as 
-% described in the assignment instructions.';
-
-% NAME: 
-% SID: 
-
-% NAME2: 
-% SID2: 
-
-% DATE: 
+%
+% (1) I have read and understood the University of Sydney Academic
+% Dishonesty and Plagiarism Policy (found by following the Academic
+% Honesty link on the Unit web page).
+%
+% (2) I understand that failure to comply with the Student Plagiarism:
+% Coursework Policy and Procedure can lead to the University commencing
+% proceedings against me for potential student misconduct under Chapter 8
+% of the University of Sydney By-Law 1999 (as amended).
+%
+% (3) This Work is substantially my own, and to the extent that any part
+% of this Work is not my own I have indicated that it is not my own by
+% Acknowledging the Source of that part or those parts of the Work as
+% described in the assignment instructions.
+%
+% NAME:
+% SID:
+%
+% NAME2:
+% SID2:
+%
+% DATE:
