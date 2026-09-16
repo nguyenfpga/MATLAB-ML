@@ -429,9 +429,55 @@ plotAgeYear(AgeYear, ...
 
 %% Part 3
 % Advanced statistical analysis will be added here.
+% We will analyze IHD and try to predict for 2024
+cause = "Ischaemic heart diseases (I20-I25)";
+IHD = YearSex(YearSex.Cause == cause,:);
+IHD = IHD(IHD.Jurisdiction ~= "Australia" & IHD.Sex ~= "Persons", :);
+% We use Year0 instead of Year because It makes the regression easier to interpret.
+IHD.Year0 = IHD.Year - 2015;
+
+% Split 2023-previous years and 2024
+Train = IHD(IHD.Year <= 2023,:);
+Test  = IHD(IHD.Year == 2024,:);
+
+
+linearModel = fitlm(Train, "DeathRatio ~ Year0 + Sex + Jurisdiction");
+predLinear = predict(linearModel,Test);
+
+LinearResults = table(Test.Jurisdiction, Test.Sex,Test.DeathRatio, ...
+    predLinear,'VariableNames',["Jurisdiction","Sex","Actual","Predicted"]);
 
 
 
+LinearResults.Error = LinearResults.Predicted - LinearResults.Actual;
+LinearResults.AbsError = abs(LinearResults.Error);
+
+disp(LinearResults)
+
+% Binomial logistic regression
+binomialModel = fitglm(Train,"Deaths ~ Year0 + Sex + Jurisdiction", ...
+    "Distribution","binomial","Link","logit", "BinomialSize",Train.AllDeaths);
+
+% predict() returns probability, convert to percentage
+predBinomial = 100 * predict(binomialModel,Test);
+BinomialResults = table(Test.Jurisdiction,Test.Sex,Test.DeathRatio, ...
+    predBinomial,'VariableNames',["Jurisdiction","Sex","Actual","Predicted"]);
+BinomialResults.Error = BinomialResults.Predicted - BinomialResults.Actual;
+BinomialResults.AbsError = abs(BinomialResults.Error);
+
+disp(BinomialResults)
+
+% Finalize
+MAE_linear = mean(LinearResults.AbsError);
+MAE_binomial = mean(BinomialResults.AbsError);
+
+RMSE_linear = sqrt(mean(LinearResults.Error.^2));
+RMSE_binomial = sqrt(mean(BinomialResults.Error.^2));
+
+Comparison = table([MAE_linear; MAE_binomial],[RMSE_linear; RMSE_binomial], ...
+    'RowNames',["Linear","Binomial"],'VariableNames',["MAE","RMSE"]);
+
+disp(Comparison)
 %% University of Sydney Statement Concerning Plagiarism
 
 % I certify that:
