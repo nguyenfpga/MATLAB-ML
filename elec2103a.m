@@ -117,7 +117,7 @@ root = fileparts(mfilename("fullpath"));
 addpath(genpath(fullfile(root,"functions")));
 data = @(name) fullfile(root,"data",name);
 
-% FILE NAMES
+%% FILE NAMES
 
 file2  = data("Underlying causes of death (Australia).xlsx");
 file3  = data("Underlying causes of death (Australian Capital Territory).xlsx");
@@ -129,7 +129,7 @@ file8  = data("Underlying causes of death (Tasmania).xlsx");
 file9  = data("Underlying causes of death (Victoria).xlsx");
 file10 = data("Underlying causes of death (Western Australia).xlsx");
 
-
+%% Processing Data
 % AUS DATA
 
 AUS2 = extractABSData(file2,"Table 1.2","Australia","A5:AF1959"); % year + sex
@@ -298,7 +298,7 @@ AgeYear.DeathRatio = 100 * AgeYear.Deaths ./ AgeYear.AllDeaths;
 % Identify the top three causes of death for each age group in 2024
 
 Top3Death = getTop3ByAge(AgeSex);
-
+disp(Top3Death)
 
 % Four representative leading causes with sufficient data coverage are
 % selected for detailed regression analysis. Causes with very limited
@@ -379,18 +379,15 @@ disp(Results)
 
 
 % Suicide: historical trend by sex
-plotYearSex(YearSex, ...
-    "Intentional self-harm [suicide] (X60-X84, Y87.0)");
+plotYearSex(YearSex, "Intentional self-harm [suicide] (X60-X84, Y87.0)");
 
 
 % Ischaemic heart disease: death rate by age and sex
-plotAgeSex(AgeSex, ...
-    "Ischaemic heart diseases (I20-I25)");
+plotAgeSex(AgeSex,"Ischaemic heart diseases (I20-I25)");
 
 
 % Ischaemic heart disease: historical trend by age
-plotAgeYear(AgeYear, ...
-    "Ischaemic heart diseases (I20-I25)");
+plotAgeYear(AgeYear, "Ischaemic heart diseases (I20-I25)");
 
 
 
@@ -425,7 +422,12 @@ plotAgeYear(AgeYear, ...
 % performs the regression analyses, reports goodness-of-fit measures and
 % generates the required figures.
 
-
+%% Some insights
+% The Year-Sex linear model treats DeathRatio as an unrestricted continuous 
+% response. However, DeathRatio is a proportion derived from a count of 
+% cause-specific deaths out of all deaths, is bounded between 0% and 100%,
+% and observations have different denominators. This motivates testing a
+% grouped binomial logistic model in Part 3.
 
 %% Part 3
 % Advanced statistical analysis will be added here.
@@ -436,48 +438,144 @@ IHD = IHD(IHD.Jurisdiction ~= "Australia" & IHD.Sex ~= "Persons", :);
 % We use Year0 instead of Year because It makes the regression easier to interpret.
 IHD.Year0 = IHD.Year - 2015;
 
-% Split 2023-previous years and 2024
-Train = IHD(IHD.Year <= 2023,:);
-Test  = IHD(IHD.Year == 2024,:);
 
+% Expanding-window validation
 
-linearModel = fitlm(Train, "DeathRatio ~ Year0 + Sex + Jurisdiction");
-predLinear = predict(linearModel,Test);
+testYears = 2020:2024;
+n = length(testYears);
 
-LinearResults = table(Test.Jurisdiction, Test.Sex,Test.DeathRatio, ...
-    predLinear,'VariableNames',["Jurisdiction","Sex","Actual","Predicted"]);
+linearMAE = zeros(n,1);
+linearRMSE = zeros(n,1);
 
+binomialMAE = zeros(n,1);
+binomialRMSE = zeros(n,1);
 
+% Store all held-out errors for reliability analysis
+allLinearError = [];
+allBinomialError = [];
+allJurisdiction = strings(0,1);
 
-LinearResults.Error = LinearResults.Predicted - LinearResults.Actual;
-LinearResults.AbsError = abs(LinearResults.Error);
+for i = 1:n
+    y = testYears(i);
+    % Only use years BEFORE the test year
+    Train = IHD(IHD.Year < y,:);
+    Test = IHD(IHD.Year == y,:);
 
-disp(LinearResults)
+    % Linear model
 
-% Binomial logistic regression
-binomialModel = fitglm(Train,"Deaths ~ Year0 + Sex + Jurisdiction", ...
-    "Distribution","binomial","Link","logit", "BinomialSize",Train.AllDeaths);
+    linearModel = fitlm(Train, "DeathRatio ~ Year0 + Sex + Jurisdiction");
+    predLinear = predict(linearModel,Test);
 
-% predict() returns probability, convert to percentage
-predBinomial = 100 * predict(binomialModel,Test);
-BinomialResults = table(Test.Jurisdiction,Test.Sex,Test.DeathRatio, ...
-    predBinomial,'VariableNames',["Jurisdiction","Sex","Actual","Predicted"]);
-BinomialResults.Error = BinomialResults.Predicted - BinomialResults.Actual;
-BinomialResults.AbsError = abs(BinomialResults.Error);
+    % Binomial model
+    binomialModel = fitglm(Train, "Deaths ~ Year0 + Sex + Jurisdiction", ...
+        "Distribution","binomial","Link","logit", "BinomialSize",Train.AllDeaths);
+    predBinomial = 100 * predict(binomialModel,Test);
 
-disp(BinomialResults)
+    % Actual values
 
-% Finalize
-MAE_linear = mean(LinearResults.AbsError);
-MAE_binomial = mean(BinomialResults.AbsError);
+    actual = Test.DeathRatio;
 
-RMSE_linear = sqrt(mean(LinearResults.Error.^2));
-RMSE_binomial = sqrt(mean(BinomialResults.Error.^2));
+    % Linear errors
 
-Comparison = table([MAE_linear; MAE_binomial],[RMSE_linear; RMSE_binomial], ...
-    'RowNames',["Linear","Binomial"],'VariableNames',["MAE","RMSE"]);
+    linearError = predLinear - actual;
 
-disp(Comparison)
+    linearMAE(i) = mean(abs(linearError));
+    linearRMSE(i) = sqrt(mean(linearError.^2));
+
+    % Binomial errors
+
+    binomialError = predBinomial - actual;
+
+    % Store individual held-out errors
+    allLinearError = [allLinearError; linearError];
+    allBinomialError = [allBinomialError; binomialError];
+    allJurisdiction = [allJurisdiction; string(Test.Jurisdiction)];
+
+    binomialMAE(i) = mean(abs(binomialError));
+    binomialRMSE(i) = sqrt(mean(binomialError.^2));
+
+end
+
+ValidationResults = table(testYears',linearMAE,binomialMAE, ...
+    linearRMSE,binomialRMSE,'VariableNames', ...
+    ["Year","LinearMAE","BinomialMAE","LinearRMSE","BinomialRMSE"]);
+
+disp(ValidationResults)
+
+%% Overall predictive performance
+
+overallLinearMAE = mean(abs(allLinearError));
+overallBinomialMAE = mean(abs(allBinomialError));
+
+overallLinearRMSE = sqrt(mean(allLinearError.^2));
+overallBinomialRMSE = sqrt(mean(allBinomialError.^2));
+
+OverallComparison = table([overallLinearMAE; overallBinomialMAE], ...
+    [overallLinearRMSE; overallBinomialRMSE],'RowNames',["Linear","Binomial"], ...
+    'VariableNames',["MAE","RMSE"]);
+
+disp(OverallComparison)
+
+% Is linear regression's lower prediction error consistent across jurisdictions,
+% or could the result mainly be caused by a few particular states?
+
+%% Jurisdiction-level bootstrap
+
+rng(1)          % Make results reproducible
+
+B = 5000;       % Number of bootstrap repetitions
+
+jurisdictions = unique(allJurisdiction);
+nJurisdictions = length(jurisdictions);
+
+bootDeltaMAE = zeros(B,1);
+
+for b = 1:B
+    % Randomly choose 8 jurisdictions WITH replacement
+    sampled = jurisdictions(randi(nJurisdictions,nJurisdictions,1));
+
+    bootLinearError = [];
+    bootBinomialError = [];
+
+    for j = 1:nJurisdictions
+        idx = allJurisdiction == sampled(j);
+        bootLinearError =[bootLinearError; allLinearError(idx)];
+        bootBinomialError = [bootBinomialError; allBinomialError(idx)];
+    end
+
+    % Positive value means linear regression has lower MAE
+    bootDeltaMAE(b) = mean(abs(bootBinomialError)) - mean(abs(bootLinearError));
+
+end
+
+observedDeltaMAE = overallBinomialMAE - overallLinearMAE;
+CI = prctile(bootDeltaMAE,[2.5 97.5]);
+fprintf("\nMAE difference (Binomial - Linear): %.4f\n", observedDeltaMAE);
+fprintf("95%% bootstrap CI: [%.4f, %.4f]\n", CI(1),CI(2));
+
+figure
+histogram(bootDeltaMAE,30)
+
+xline(0,'--',"Equal performance")
+xline(observedDeltaMAE,'-',"Observed difference")
+
+xlabel("Binomial MAE - Linear MAE")
+ylabel("Frequency")
+title("Bootstrap Reliability of Model Comparison")
+
+grid on
+% Visualize performance
+figure
+plot(testYears,linearMAE,'-o')
+hold on
+plot(testYears,binomialMAE,'-o')
+
+xlabel("Test Year")
+ylabel("MAE (percentage points)")
+title("Chronological Validation of IHD Prediction")
+legend("Linear","Binomial","Location","best")
+
+grid on
 %% University of Sydney Statement Concerning Plagiarism
 
 % I certify that:
