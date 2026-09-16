@@ -322,17 +322,17 @@ for i = 1:length(selectedCauses)
     % Year vs Sex
     [mdl,D] = analyzeYearSex(YearSex,cause);
     Results = [Results;
-        modelSummary(mdl,cause,"Year-Sex")];
+    modelSummary(mdl,cause,"Year-Sex")];
 
     % Age vs Sex
     [mdl,D] = analyzeAgeSex(AgeSex,cause);
     Results = [Results;
-        modelSummary(mdl,cause,"Age-Sex")];
+    modelSummary(mdl,cause,"Age-Sex")];
 
     % Age vs Year
     [mdl,D] = analyzeAgeYear(AgeYear,cause);
     Results = [Results;
-        modelSummary(mdl,cause,"Age-Year")];
+    modelSummary(mdl,cause,"Age-Year")];
 
 end
 
@@ -422,16 +422,22 @@ plotAgeYear(AgeYear, "Ischaemic heart diseases (I20-I25)");
 % performs the regression analyses, reports goodness-of-fit measures and
 % generates the required figures.
 
-%% Some insights
+%% Part 2 Interpretation and Motivation for Part 3
+
 % The Year-Sex linear model treats DeathRatio as an unrestricted continuous 
 % response. However, DeathRatio is a proportion derived from a count of 
 % cause-specific deaths out of all deaths, is bounded between 0% and 100%,
 % and observations have different denominators. This motivates testing a
 % grouped binomial logistic model in Part 3.
 
-%% Part 3
-% Advanced statistical analysis will be added here.
-% We will analyze IHD and try to predict for 2024
+%% Part 3 - Advanced Prediction and Validation
+
+% IHD is used to compare ordinary linear regression with grouped binomial
+% logistic regression. Predictive performance is assessed using
+% expanding-window validation from 2020 to 2024, followed by a
+% jurisdiction-level bootstrap reliability analysis.
+
+%% 3.1 IHD Data Preparation
 cause = "Ischaemic heart diseases (I20-I25)";
 IHD = YearSex(YearSex.Cause == cause,:);
 IHD = IHD(IHD.Jurisdiction ~= "Australia" & IHD.Sex ~= "Persons", :);
@@ -439,8 +445,10 @@ IHD = IHD(IHD.Jurisdiction ~= "Australia" & IHD.Sex ~= "Persons", :);
 IHD.Year0 = IHD.Year - 2015;
 
 
-% Expanding-window validation
-
+%% 3.2 Expanding-Window Validation
+% Expanding-window validation preserves time order:
+% only years before the test year are used for training.
+% This prevents future information from leaking into the model.
 testYears = 2020:2024;
 n = length(testYears);
 
@@ -467,6 +475,9 @@ for i = 1:n
     predLinear = predict(linearModel,Test);
 
     % Binomial model
+    % Grouped binomial regression is appropriate because each observation
+    % contains IHD deaths out of a known total number of deaths.
+    % Unlike OLS, the fitted proportion is constrained between 0 and 1.
     binomialModel = fitglm(Train, "Deaths ~ Year0 + Sex + Jurisdiction", ...
         "Distribution","binomial","Link","logit", "BinomialSize",Train.AllDeaths);
     predBinomial = 100 * predict(binomialModel,Test);
@@ -499,10 +510,10 @@ end
 ValidationResults = table(testYears',linearMAE,binomialMAE, ...
     linearRMSE,binomialRMSE,'VariableNames', ...
     ["Year","LinearMAE","BinomialMAE","LinearRMSE","BinomialRMSE"]);
-
+ValidationResults{:,2:end} = round(ValidationResults{:,2:end},3);
 disp(ValidationResults)
 
-%% Overall predictive performance
+%% 3.3 Overall Predictive Performance
 
 overallLinearMAE = mean(abs(allLinearError));
 overallBinomialMAE = mean(abs(allBinomialError));
@@ -513,16 +524,15 @@ overallBinomialRMSE = sqrt(mean(allBinomialError.^2));
 OverallComparison = table([overallLinearMAE; overallBinomialMAE], ...
     [overallLinearRMSE; overallBinomialRMSE],'RowNames',["Linear","Binomial"], ...
     'VariableNames',["MAE","RMSE"]);
-
+OverallComparison{:,1:end} = round(OverallComparison{:,1:end},3);
 disp(OverallComparison)
 
 % Is linear regression's lower prediction error consistent across jurisdictions,
 % or could the result mainly be caused by a few particular states?
 
-%% Jurisdiction-level bootstrap
+%% 3.4 Jurisdiction-Level Bootstrap
 
 rng(1)          % Make results reproducible
-
 B = 5000;       % Number of bootstrap repetitions
 
 jurisdictions = unique(allJurisdiction);
@@ -553,9 +563,9 @@ CI = prctile(bootDeltaMAE,[2.5 97.5]);
 fprintf("\nMAE difference (Binomial - Linear): %.4f\n", observedDeltaMAE);
 fprintf("95%% bootstrap CI: [%.4f, %.4f]\n", CI(1),CI(2));
 
+% Visualize bootstrap
 figure
 histogram(bootDeltaMAE,30)
-
 xline(0,'--',"Equal performance")
 xline(observedDeltaMAE,'-',"Observed difference")
 
@@ -564,6 +574,7 @@ ylabel("Frequency")
 title("Bootstrap Reliability of Model Comparison")
 
 grid on
+
 % Visualize performance
 figure
 plot(testYears,linearMAE,'-o')
@@ -576,6 +587,24 @@ title("Chronological Validation of IHD Prediction")
 legend("Linear","Binomial","Location","best")
 
 grid on
+
+%% 3.5 Interpretation and Limitations
+
+% Linear regression produced lower prediction error than grouped binomial
+% regression across all held-out years from 2020 to 2024. The bootstrap
+% confidence interval for the MAE difference remained above zero, suggesting
+% that this advantage was reasonably stable across jurisdictions.
+
+% Limitations:
+% 1. DeathRatio is the proportion of all deaths attributable to IHD, not
+%    the population mortality risk. Changes in total deaths can therefore
+%    change DeathRatio even without an equivalent change in IHD deaths.
+%
+% 2. Only eight jurisdictions are available for cluster bootstrap
+%    resampling, so the bootstrap uncertainty estimate should be interpreted
+%    cautiously.
+
+
 %% University of Sydney Statement Concerning Plagiarism
 
 % I certify that:
