@@ -17,29 +17,29 @@ DATE = "";
 
 % 1. Problem Statement and Background
 %
-% Causes of death vary across age groups, sexes and locations, and these
-% patterns may change over time. Understanding these differences can help
-% identify groups that may benefit from targeted public health strategies.
+% Causes of death vary substantially by age, sex and location. This project
+% uses ABS Causes of Death data to investigate how major causes of death
+% differ across age groups, sexes and Australian jurisdictions in 2024.
 %
-% This project uses ABS Causes of Death data to investigate how causes
-% identified as leading causes in 2024 have changed from 2015 to 2024
-% across age groups, sex and Australian jurisdictions. Death rates are
-% used where available to account for differences in population size.
-% Where historical rates are unavailable, the proportion of all deaths
-% attributed to a cause (DeathRatio) is used to examine trends.
+% Published death rates are used to compare demographic groups with
+% different population sizes.
+%
+% Multiple regression is first used to investigate differences in death
+% rates. Machine learning is then used to predict the leading cause of
+% death for a demographic group based on age group, sex and jurisdiction.
 
 
 % 2. Resources
-%
+
 % 2.1 Data Source
 %
-% The data come from the Australian Bureau of Statistics (ABS), Causes of
-% Death, Australia, 2024 release. We use the national and relevant state
-% and territory underlying-cause data cubes.
+% Data are taken from the Australian Bureau of Statistics (ABS), Causes of
+% Death, Australia, 2024 release, using the national and state/territory
+% underlying-cause data cubes.
 %
-% The ABS compiles these statistics from death registrations supplied by
-% state and territory Registries of Births, Deaths and Marriages. Causes
-% are classified using the International Classification of Diseases,
+% Death statistics are based on registrations supplied by state and
+% territory Registries of Births, Deaths and Marriages. Causes are
+% classified using the International Classification of Diseases,
 % 10th Revision (ICD-10).
 %
 % Source:
@@ -48,51 +48,35 @@ DATE = "";
 
 % 2.2 Data Characteristics
 %
-% The dataset contains aggregated mortality statistics rather than
-% individual records. Different tables group the data by year, age, sex,
-% cause of death and state or territory.
+% The data are aggregated rather than individual-level records. The
+% age-sex tables contain combinations of age group, sex, cause of death,
+% death count, death rate and jurisdiction for 2024.
 %
-% The attributes used are:
+% Main variables:
 %
-% - Registration year: discrete numerical variable covering 2015-2024.
+% - Age group: ordered categories from under 1 year to 95 years and over.
 %
-% - Age group: ordered categorical variable. The available groups are
-%   under 1, 1-14, 15-24, 25-34, 35-44, 45-54, 55-64, 65-74, 75-84,
-%   85-94 and 95 years and over.
+% - Sex: Male, Female and the aggregate category Persons.
 %
-% - Sex: nominal categorical variable containing male and female.
-%   "Persons" is the combined total and is not treated as a separate
-%   sex in comparisons.
+% - Cause and ICD-10 code: identify the underlying cause of death.
 %
-% - Underlying cause and ICD-10 code: nominal categorical variables
-%   identifying the condition that initiated the events leading to death.
+% - Deaths: number of registered deaths from the specified cause.
 %
-% - Number of deaths: discrete numerical variable used to rank the leading
-%   causes of death.
+% - Death rate: deaths per 100,000 population.
 %
-% - Death rate: continuous numerical variable, usually expressed as deaths
-%   per 100,000 people, used to compare groups of different population
-%   sizes.
+% - Jurisdiction: Australian state or territory based on usual residence.
 %
-% - State or territory: nominal categorical variable based on the person's
-%   usual place of residence.
+% Australia and Persons are aggregate categories. They are excluded from
+% regression and classification models when their component jurisdictions
+% or sexes are used, to avoid overlapping observations.
 %
-% The age-year tables track causes identified as leading causes in 2024
-% backwards through 2015-2024. Therefore, they show historical trends of
-% the 2024 leading causes rather than the actual top three causes in every
-% historical year.
+% Some age-specific rates are unavailable, particularly for smaller
+% populations, so missing observations are excluded from rate-based
+% regression.
 %
-% Australia and "Persons" are aggregate categories. They are excluded
-% from regression models when the corresponding states/territories or
-% individual sexes are included, avoiding overlapping observations.
-%
-% Some age-specific death rates are unavailable or not published,
-% particularly for small populations. These missing observations are
-% excluded from rate-based regression.
-%
-% Recent figures may be revised as coronial investigations are completed.
-% This is considered when interpreting the results.
-
+% Recent mortality data may be revised as coronial investigations are
+% completed, so results should be interpreted as estimates based on the
+% published 2024 ABS release.
 
 
 %% Part 2
@@ -101,11 +85,9 @@ DATE = "";
 % Custom functions are used to load the ABS Excel files and convert them
 % into usable MATLAB tables.
 %
-% Three cleaned datasets are created:
+% One cleaned dataset is created:
 %
-% YearSex - cause of death by year, sex and jurisdiction.
-% AgeSex  - cause of death by age, sex and jurisdiction in 2024.
-% AgeYear - causes identified as leading in 2024 tracked from 2015-2024.
+% AgeSex - cause of death by age, sex and jurisdiction in 2024.
 %
 % National, state and territory datasets are combined so that the same
 % analysis functions can be reused across jurisdictions.
@@ -116,6 +98,7 @@ DATE = "";
 root = fileparts(mfilename("fullpath"));
 addpath(genpath(fullfile(root,"functions")));
 data = @(name) fullfile(root,"data",name);
+
 
 %% FILE NAMES
 
@@ -129,170 +112,79 @@ file8  = data("Underlying causes of death (Tasmania).xlsx");
 file9  = data("Underlying causes of death (Victoria).xlsx");
 file10 = data("Underlying causes of death (Western Australia).xlsx");
 
+
 %% Processing Data
-% AUS DATA
 
-AUS2 = extractABSData(file2,"Table 1.2","Australia","A5:AF1959"); % year + sex
-AUS3 = extractABSData(file2,"Table 1.3","Australia","A5:G157");   % age + sex (2024)
-AUS4 = extractABSData(file2,"Table 1.4","Australia","A5:L73");    % age + year
+% AUSTRALIA
 
-AUS2clean = cleanYearSex(AUS2);
+AUS3 = extractABSData(file2,"Table 1.3","Australia","A5:G157");
 AUS3clean = cleanAgeSex(AUS3);
-AUS4clean = cleanAgeYear(AUS4);
 
 
-% ACT DATA
+% AUSTRALIAN CAPITAL TERRITORY
 
-ACT2 = extractABSData(file3,"Table 9.2","Australian Capital Territory","A5:AF1961");
 ACT3 = extractABSData(file3,"Table 9.3","Australian Capital Territory","A5:G121");
-ACT4 = extractABSData(file3,"Table 9.4","Australian Capital Territory","A5:L66");
-
-ACT2clean = cleanYearSex(ACT2);
 ACT3clean = cleanAgeSex(ACT3);
-ACT4clean = cleanAgeYear(ACT4);
 
 
-% NSW DATA
+% NEW SOUTH WALES
 
-NSW2 = extractABSData(file4,"Table 2.2","New South Wales","A5:AF1961");
 NSW3 = extractABSData(file4,"Table 2.3","New South Wales","A5:G152");
-NSW4 = extractABSData(file4,"Table 2.4","New South Wales","A5:L75");
-
-NSW2clean = cleanYearSex(NSW2);
 NSW3clean = cleanAgeSex(NSW3);
-NSW4clean = cleanAgeYear(NSW4);
 
 
-% NORTHERN TERRITORY DATA
+% NORTHERN TERRITORY
 
-NT2 = extractABSData(file5,"Table 8.2","Northern Territory","A5:AF1961");
 NT3 = extractABSData(file5,"Table 8.3","Northern Territory","A5:G128");
-NT4 = extractABSData(file5,"Table 8.4","Northern Territory","A5:L66");
-
-NT2clean = cleanYearSex(NT2);
 NT3clean = cleanAgeSex(NT3);
-NT4clean = cleanAgeYear(NT4);
 
 
-% QUEENSLAND DATA
+% QUEENSLAND
 
-QLD2 = extractABSData(file6,"Table 4.2","Queensland","A5:AF1962");
 QLD3 = extractABSData(file6,"Table 4.3","Queensland","A5:G148");
-QLD4 = extractABSData(file6,"Table 4.4","Queensland","A5:L76");
-
-QLD2clean = cleanYearSex(QLD2);
 QLD3clean = cleanAgeSex(QLD3);
-QLD4clean = cleanAgeYear(QLD4);
 
 
-% SOUTH AUSTRALIA DATA
+% SOUTH AUSTRALIA
 
-SA2 = extractABSData(file7,"Table 5.2","South Australia","A5:AF1961");
 SA3 = extractABSData(file7,"Table 5.3","South Australia","A5:G132");
-SA4 = extractABSData(file7,"Table 5.4","South Australia","A5:L70");
-
-SA2clean = cleanYearSex(SA2);
 SA3clean = cleanAgeSex(SA3);
-SA4clean = cleanAgeYear(SA4);
 
 
-% TASMANIA DATA
+% TASMANIA
 
-TAS2 = extractABSData(file8,"Table 7.2","Tasmania","A5:AF1961");
 TAS3 = extractABSData(file8,"Table 7.3","Tasmania","A5:G122");
-TAS4 = extractABSData(file8,"Table 7.4","Tasmania","A5:L68");
-
-TAS2clean = cleanYearSex(TAS2);
 TAS3clean = cleanAgeSex(TAS3);
-TAS4clean = cleanAgeYear(TAS4);
 
 
-% VICTORIA DATA
+% VICTORIA
 
-VIC2 = extractABSData(file9,"Table 3.2","Victoria","A5:AF1961");
 VIC3 = extractABSData(file9,"Table 3.3","Victoria","A5:G158");
-VIC4 = extractABSData(file9,"Table 3.4","Victoria","A5:L75");
-
-VIC2clean = cleanYearSex(VIC2);
 VIC3clean = cleanAgeSex(VIC3);
-VIC4clean = cleanAgeYear(VIC4);
 
 
-% WESTERN AUSTRALIA DATA
+% WESTERN AUSTRALIA
 
-WA2 = extractABSData(file10,"Table 6.2","Western Australia","A5:AF1962");
 WA3 = extractABSData(file10,"Table 6.3","Western Australia","A5:G138");
-WA4 = extractABSData(file10,"Table 6.4","Western Australia","A5:L75");
-
-WA2clean = cleanYearSex(WA2);
 WA3clean = cleanAgeSex(WA3);
-WA4clean = cleanAgeYear(WA4);
 
 
 % Combine jurisdictions
 
-YearSex = [AUS2clean; NSW2clean; VIC2clean; QLD2clean; SA2clean; ...
-           WA2clean; TAS2clean; NT2clean; ACT2clean];
-
 AgeSex = [AUS3clean; NSW3clean; VIC3clean; QLD3clean; SA3clean; ...
           WA3clean; TAS3clean; NT3clean; ACT3clean];
 
-AgeYear = [AUS4clean; NSW4clean; VIC4clean; QLD4clean; SA4clean; ...
-           WA4clean; TAS4clean; NT4clean; ACT4clean];
-
-
 
 %% Section 2 - Regression Analysis
-% Three multiple linear regression models are used.
+% Multiple linear regression is used to investigate how the published
+% death rate varies with age group, sex and jurisdiction in 2024.
 %
-% 1. Year-Sex model:
-%    DeathRatio ~ Year0 + Sex + Jurisdiction
+% Model:
 %
-%    This examines whether the proportion of deaths attributed to a cause
-%    changes over time and differs between sexes and jurisdictions.
+% Rate ~ AgeGroup + Sex + Jurisdiction
 %
-% 2. Age-Sex model:
-%    Rate ~ AgeGroup + Sex + Jurisdiction
-%
-%    This examines differences in published death rates between age
-%    groups, sexes and jurisdictions in 2024.
-%
-% 3. Age-Year model:
-%    DeathRatio ~ Year0 + AgeGroup + Jurisdiction
-%
-%    This examines historical changes in the proportion of deaths
-%    attributed to a selected cause across age groups and jurisdictions.
-%
-% Australia and combined-sex "Persons" observations are excluded from
-% regression models containing their component observations.
-
-
-% Create DeathRatio for YearSex
-%
-% DeathRatio = 100 * Cause Deaths / Total Deaths
-
-total = YearSex(YearSex.Cause == "Total deaths", ...
-    ["Jurisdiction","Year","Sex","Deaths"]);
-
-total = renamevars(total,"Deaths","AllDeaths");
-
-YearSex = innerjoin(YearSex,total, ...
-    "Keys",["Jurisdiction","Year","Sex"]);
-
-YearSex.DeathRatio = 100 * YearSex.Deaths ./ YearSex.AllDeaths;
-
-
-% Create DeathRatio for AgeYear
-
-total = AgeYear(AgeYear.Cause == "All causes", ...
-    ["Jurisdiction","Year","AgeGroup","Deaths"]);
-
-total = renamevars(total,"Deaths","AllDeaths");
-
-AgeYear = innerjoin(AgeYear,total, ...
-    "Keys",["Jurisdiction","Year","AgeGroup"]);
-
-AgeYear.DeathRatio = 100 * AgeYear.Deaths ./ AgeYear.AllDeaths;
+% Australia and combined-sex "Persons" observations are excluded because
+% they overlap with the individual jurisdiction and sex observations.
 
 
 % Identify the top three causes of death for each age group in 2024
@@ -300,10 +192,10 @@ AgeYear.DeathRatio = 100 * AgeYear.Deaths ./ AgeYear.AllDeaths;
 Top3Death = getTop3ByAge(AgeSex);
 disp(Top3Death)
 
-% Four representative leading causes with sufficient data coverage are
-% selected for detailed regression analysis. Causes with very limited
-% published age-specific rates are retained in the descriptive data but
-% are not forced into the same multivariable regression models.
+
+% Four representative causes are selected for further analysis based on
+% their prominence across age groups and sufficient data coverage for
+% regression and prediction.
 
 selectedCauses = [
     "Intentional self-harm [suicide] (X60-X84, Y87.0)"
@@ -319,23 +211,11 @@ for i = 1:length(selectedCauses)
 
     cause = selectedCauses(i);
 
-    % Year vs Sex
-    [mdl,D] = analyzeYearSex(YearSex,cause);
-    Results = [Results;
-    modelSummary(mdl,cause,"Year-Sex")];
-
-    % Age vs Sex
     [mdl,D] = analyzeAgeSex(AgeSex,cause);
-    Results = [Results;
-    modelSummary(mdl,cause,"Age-Sex")];
 
-    % Age vs Year
-    [mdl,D] = analyzeAgeYear(AgeYear,cause);
-    Results = [Results;
-    modelSummary(mdl,cause,"Age-Year")];
+    Results = [Results; modelSummary(mdl,cause,"Age-Sex")];
 
 end
-
 
 
 %% Section 3 - Goodness of Fit
@@ -348,8 +228,7 @@ end
 % predictors, making it more conservative than ordinary R2.
 %
 % RMSE represents the typical size of the model residuals in the units of
-% the response variable. RMSE should only be directly compared between
-% models using the same response variable and units.
+% the response variable.
 %
 % ModelP is the p-value for the overall regression model. A small ModelP
 % indicates that the predictors collectively explain significantly more
@@ -363,32 +242,11 @@ Results.RMSE = round(Results.RMSE,3);
 disp(Results)
 
 
-
 %% Section 4 - Plots and Charts
-% Three plots are used to visualise the main relationships investigated by
-% the regression models.
-%
-% The Year-Sex plot shows changes in DeathRatio over time for males and
-% females.
-%
-% The Age-Sex plot compares published death rates between males and
-% females across age groups.
-%
-% The Age-Year plot shows changes in DeathRatio over time across age
-% groups.
+% The Age-Sex plot compares published death rates between males and females
+% across age groups.
 
-
-% Suicide: historical trend by sex
-plotYearSex(YearSex, "Intentional self-harm [suicide] (X60-X84, Y87.0)");
-
-
-% Ischaemic heart disease: death rate by age and sex
 plotAgeSex(AgeSex,"Ischaemic heart diseases (I20-I25)");
-
-
-% Ischaemic heart disease: historical trend by age
-plotAgeYear(AgeYear, "Ischaemic heart diseases (I20-I25)");
-
 
 
 %% Section 5 - Custom Functions
@@ -396,213 +254,302 @@ plotAgeYear(AgeYear, "Ischaemic heart diseases (I20-I25)");
 % script, including:
 %
 % extractABSData
-% cleanYearSex
 % cleanAgeSex
-% cleanAgeYear
 % getTop3ByAge
-% getYearSexCause
-% analyzeYearSex
 % analyzeAgeSex
-% analyzeAgeYear
 % analyzeModel
 % modelSummary
-% plotYearSex
 % plotAgeSex
-% plotAgeYear
+% trainLeadingCauseSVM
 %
-% These functions separate data loading, cleaning, modelling,
-% goodness-of-fit assessment and visualisation so that the same procedures
-% can be reused for different causes and jurisdictions.
-
+% These functions separate data loading, cleaning, regression modelling,
+% visualisation and machine learning so that the analysis remains
+% reproducible and easier to maintain.
 
 
 %% Section 6 - Publishable MATLAB Script
 % The complete analysis is contained in this script and the associated
 % custom function files. The script loads and cleans the source data,
-% performs the regression analyses, reports goodness-of-fit measures and
-% generates the required figures.
+% performs the regression analysis, reports goodness-of-fit measures,
+% generates the required figures and performs the machine learning
+% investigation.
+
 
 %% Part 2 Interpretation and Motivation for Part 3
 
-% The Year-Sex linear model treats DeathRatio as an unrestricted continuous 
-% response. However, DeathRatio is a proportion derived from a count of 
-% cause-specific deaths out of all deaths, is bounded between 0% and 100%,
-% and observations have different denominators. This motivates testing a
-% grouped binomial logistic model in Part 3.
+% Part 2 models individual causes of death separately using regression.
+% However, these models do not directly classify which cause is most likely
+% to be the leading cause for a demographic group.
+%
+% Part 3 therefore treats leading cause of death as a multiclass
+% classification problem. Age group, sex and jurisdiction are used as
+% predictors.
+%
+% A regularized logistic classifier is first used as a linear baseline.
+% MATLAB Classification Learner is then used to compare several machine
+% learning classifiers using 5-fold cross-validation.
+%
+% A Medium Gaussian SVM is selected for further analysis because it
+% produced the strongest validation performance among the tested models.
+
 
 %% Part 3 - Advanced Prediction and Validation
 
-% IHD is used to compare ordinary linear regression with grouped binomial
-% logistic regression. Predictive performance is assessed using
-% expanding-window validation from 2020 to 2024, followed by a
-% jurisdiction-level bootstrap reliability analysis.
+%% 3.1 Multiclass Data Preparation
 
-%% 3.1 IHD Data Preparation
-cause = "Ischaemic heart diseases (I20-I25)";
-IHD = YearSex(YearSex.Cause == cause,:);
-IHD = IHD(IHD.Jurisdiction ~= "Australia" & IHD.Sex ~= "Persons", :);
-% We use Year0 instead of Year because It makes the regression easier to interpret.
-IHD.Year0 = IHD.Year - 2015;
+% Part 3 investigates whether demographic characteristics can be used to
+% predict the leading cause of death for a demographic group.
+%
+% Aggregate observations and the All causes total are removed because they
+% do not represent individual demographic groups or individual causes.
+
+MLData = AgeSex(AgeSex.Jurisdiction ~= "Australia" & AgeSex.Sex ~= "Persons" & ...
+    AgeSex.AgeGroup ~= "All persons" & AgeSex.Cause ~= "All causes", :);
 
 
-%% 3.2 Expanding-Window Validation
-% Expanding-window validation preserves time order:
-% only years before the test year are used for training.
-% This prevents future information from leaking into the model.
-testYears = 2020:2024;
-n = length(testYears);
+% Each AgeGroup-Sex-Jurisdiction combination represents one demographic
+% group.
 
-linearMAE = zeros(n,1);
-linearRMSE = zeros(n,1);
+X = unique(MLData(:,["AgeGroup","Sex","Jurisdiction"]),"rows");
+nGroups = height(X);
+LeadingCause = strings(nGroups,1);
 
-binomialMAE = zeros(n,1);
-binomialRMSE = zeros(n,1);
 
-% Store all held-out errors for reliability analysis
-allLinearError = [];
-allBinomialError = [];
-allJurisdiction = strings(0,1);
+% Find the cause with the largest number of deaths within each demographic
+% group.
 
-for i = 1:n
-    y = testYears(i);
-    % Only use years BEFORE the test year
-    Train = IHD(IHD.Year < y,:);
-    Test = IHD(IHD.Year == y,:);
+for i = 1:nGroups
+    groupRows = string(MLData.AgeGroup) == string(X.AgeGroup(i)) & ...
+        string(MLData.Sex) == string(X.Sex(i)) & ...
+        string(MLData.Jurisdiction) == string(X.Jurisdiction(i));
 
-    % Linear model
+    Group = MLData(groupRows,:);
 
-    linearModel = fitlm(Train, "DeathRatio ~ Year0 + Sex + Jurisdiction");
-    predLinear = predict(linearModel,Test);
+    [~,maxIndex] = max(Group.Deaths);
 
-    % Binomial model
-    % Grouped binomial regression is appropriate because each observation
-    % contains IHD deaths out of a known total number of deaths.
-    % Unlike OLS, the fitted proportion is constrained between 0 and 1.
-    binomialModel = fitglm(Train, "Deaths ~ Year0 + Sex + Jurisdiction", ...
-        "Distribution","binomial","Link","logit", "BinomialSize",Train.AllDeaths);
-    predBinomial = 100 * predict(binomialModel,Test);
-
-    % Actual values
-
-    actual = Test.DeathRatio;
-
-    % Linear errors
-
-    linearError = predLinear - actual;
-
-    linearMAE(i) = mean(abs(linearError));
-    linearRMSE(i) = sqrt(mean(linearError.^2));
-
-    % Binomial errors
-
-    binomialError = predBinomial - actual;
-
-    % Store individual held-out errors
-    allLinearError = [allLinearError; linearError];
-    allBinomialError = [allBinomialError; binomialError];
-    allJurisdiction = [allJurisdiction; string(Test.Jurisdiction)];
-
-    binomialMAE(i) = mean(abs(binomialError));
-    binomialRMSE(i) = sqrt(mean(binomialError.^2));
+    LeadingCause(i) = string(Group.Cause(maxIndex));
 
 end
 
-ValidationResults = table(testYears',linearMAE,binomialMAE, ...
-    linearRMSE,binomialRMSE,'VariableNames', ...
-    ["Year","LinearMAE","BinomialMAE","LinearRMSE","BinomialRMSE"]);
-ValidationResults{:,2:end} = round(ValidationResults{:,2:end},3);
-disp(ValidationResults)
 
-%% 3.3 Overall Predictive Performance
+%% 3.2 Group Leading Causes
 
-overallLinearMAE = mean(abs(allLinearError));
-overallBinomialMAE = mean(abs(allBinomialError));
+% The four causes investigated in Part 2 are retained as separate classes.
+% Any other observed leading cause is grouped into an Other category.
+%
+% This prevents the classifier from having many classes with only a small
+% number of observations while retaining the causes central to the project.
 
-overallLinearRMSE = sqrt(mean(allLinearError.^2));
-overallBinomialRMSE = sqrt(mean(allBinomialError.^2));
+CauseClass = repmat("Other",nGroups,1);
 
-OverallComparison = table([overallLinearMAE; overallBinomialMAE], ...
-    [overallLinearRMSE; overallBinomialRMSE],'RowNames',["Linear","Binomial"], ...
-    'VariableNames',["MAE","RMSE"]);
-OverallComparison{:,1:end} = round(OverallComparison{:,1:end},3);
-disp(OverallComparison)
+for i = 1:nGroups
 
-% Is linear regression's lower prediction error consistent across jurisdictions,
-% or could the result mainly be caused by a few particular states?
+    if LeadingCause(i) == ...
+            "Intentional self-harm [suicide] (X60-X84, Y87.0)"
 
-%% 3.4 Jurisdiction-Level Bootstrap
+        CauseClass(i) = "Suicide";
 
-rng(1)          % Make results reproducible
-B = 5000;       % Number of bootstrap repetitions
+    elseif LeadingCause(i) == ...
+            "Ischaemic heart diseases (I20-I25)"
 
-jurisdictions = unique(allJurisdiction);
-nJurisdictions = length(jurisdictions);
+        CauseClass(i) = "IHD";
 
-bootDeltaMAE = zeros(B,1);
+    elseif LeadingCause(i) == ...
+            "Dementia, including Alzheimer's disease (F01, F03, G30)"
 
-for b = 1:B
-    % Randomly choose 8 jurisdictions WITH replacement
-    sampled = jurisdictions(randi(nJurisdictions,nJurisdictions,1));
+        CauseClass(i) = "Dementia";
 
-    bootLinearError = [];
-    bootBinomialError = [];
+    elseif LeadingCause(i) == ...
+            "Malignant neoplasm of trachea, bronchus and lung (C33, C34)"
 
-    for j = 1:nJurisdictions
-        idx = allJurisdiction == sampled(j);
-        bootLinearError =[bootLinearError; allLinearError(idx)];
-        bootBinomialError = [bootBinomialError; allBinomialError(idx)];
+        CauseClass(i) = "Lung cancer";
+
     end
 
-    % Positive value means linear regression has lower MAE
-    bootDeltaMAE(b) = mean(abs(bootBinomialError)) - mean(abs(bootLinearError));
-
 end
 
-observedDeltaMAE = overallBinomialMAE - overallLinearMAE;
-CI = prctile(bootDeltaMAE,[2.5 97.5]);
-fprintf("\nMAE difference (Binomial - Linear): %.4f\n", observedDeltaMAE);
-fprintf("95%% bootstrap CI: [%.4f, %.4f]\n", CI(1),CI(2));
 
-% Visualize bootstrap
-figure
-histogram(bootDeltaMAE,30)
-xline(0,'--',"Equal performance")
-xline(observedDeltaMAE,'-',"Observed difference")
+CauseClass = categorical(CauseClass);
 
-xlabel("Binomial MAE - Linear MAE")
-ylabel("Frequency")
-title("Bootstrap Reliability of Model Comparison")
 
-grid on
+% Create the final machine learning table.
 
-% Visualize performance
-figure
-plot(testYears,linearMAE,'-o')
-hold on
-plot(testYears,binomialMAE,'-o')
+MLTable = X;
 
-xlabel("Test Year")
-ylabel("MAE (percentage points)")
-title("Chronological Validation of IHD Prediction")
-legend("Linear","Binomial","Location","best")
+MLTable.AgeGroup = categorical(MLTable.AgeGroup);
+MLTable.Sex = categorical(MLTable.Sex);
+MLTable.Jurisdiction = categorical(MLTable.Jurisdiction);
 
-grid on
+MLTable.LeadingCause = categorical(CauseClass);
 
-%% 3.5 Interpretation and Limitations
 
-% Linear regression produced lower prediction error than grouped binomial
-% regression across all held-out years from 2020 to 2024. The bootstrap
-% confidence interval for the MAE difference remained above zero, suggesting
-% that this advantage was reasonably stable across jurisdictions.
+% Display the number of observations belonging to each class.
 
-% Limitations:
-% 1. DeathRatio is the proportion of all deaths attributable to IHD, not
-%    the population mortality risk. Changes in total deaths can therefore
-%    change DeathRatio even without an equivalent change in IHD deaths.
+ClassCounts = countcats(MLTable.LeadingCause);
+ClassSummary = table(categories(MLTable.LeadingCause), ...
+    ClassCounts,'VariableNames',["Cause","N"]);
+disp(ClassSummary)
+
+
+%% 3.3 Regularized Multiclass Logistic Classification
+
+% Leading cause is an unordered categorical response containing more than
+% two classes, so a multiclass classification model is required.
 %
-% 2. Only eight jurisdictions are available for cluster bootstrap
-%    resampling, so the bootstrap uncertainty estimate should be interpreted
-%    cautiously.
+% Error-correcting output codes (ECOC) combine several binary logistic
+% classifiers to perform multiclass classification.
+%
+% Ridge regularization is used to reduce overfitting and improve stability,
+% particularly because some leading causes occur much less frequently than
+% others.
+
+logisticTemplate = templateLinear('Learner','logistic','Regularization','ridge');
+logisticModel = fitcecoc(MLTable,'LeadingCause', ...
+    'Learners',logisticTemplate, 'Coding','onevsall', ...
+    'CategoricalPredictors','all', 'FitPosterior',true, ...
+    'Prior','empirical');
+
+disp(logisticModel)
+
+
+%% 3.4 Example Prediction
+
+% The trained classifier can be used to predict the leading cause for a
+% new demographic profile.
+%
+% Posterior probabilities describe the classifier's confidence that each
+% class is the leading cause for that demographic group. They are not the
+% probability that an individual person will die from that cause.
+
+disp(categories(MLTable.AgeGroup))
+disp(categories(MLTable.Sex))
+disp(categories(MLTable.Jurisdiction))
+
+
+Example = table(categorical("65–74 years",categories(MLTable.AgeGroup)), ...
+    categorical("Male",categories(MLTable.Sex)), ...
+    categorical("New South Wales",categories(MLTable.Jurisdiction)), ...
+    'VariableNames',["AgeGroup","Sex","Jurisdiction"]);
+
+
+[predictedCause,~,~,probabilities] = predict(logisticModel,Example);
+
+
+Prediction = table(string(logisticModel.ClassNames), ...
+    round(100*probabilities',2), 'VariableNames',["Cause","Probability"]);
+
+disp(Prediction)
+
+fprintf("\nPredicted leading cause: %s\n",string(predictedCause));
+
+
+%% 3.5 Classification Learner Model
+
+% Several classification models were trained and compared using MATLAB's
+% Classification Learner with 5-fold cross-validation.
+%
+% The Medium Gaussian SVM produced the highest validation accuracy among
+% the tested models. It uses a nonlinear Gaussian kernel, allowing the
+% classifier to model more complex relationships between age group, sex
+% and jurisdiction than the regularized logistic classifier.
+%
+% The model generated by Classification Learner is retrained here using
+% the same MLTable so that the analysis remains reproducible from the main
+% script.
+
+rng(1)
+
+[svmModel,svmValidationAccuracy,svmValidationPredictions] = ...
+    trainLeadingCauseSVM(MLTable);
+
+svmValidationAccuracy = 100 * svmValidationAccuracy;
+
+fprintf("\nGaussian SVM 5-fold validation accuracy: %.1f%%\n", ...
+    svmValidationAccuracy);
+
+
+%% 3.6 SVM Example Prediction
+
+% The same demographic profile used for the logistic classifier is passed
+% to the selected SVM model.
+
+[predictedSVMCause,svmScores] = svmModel.predictFcn(Example);
+
+fprintf("\nSVM predicted leading cause: %s\n", ...
+    string(predictedSVMCause));
+
+
+%% 3.7 Validation Results
+
+% Five-fold cross-validation estimates how well the model generalises to
+% demographic groups not used to train each fold.
+%
+% The confusion matrix shows which leading causes are correctly identified
+% and which classes are commonly confused.
+
+figure
+confusionchart(MLTable.LeadingCause,svmValidationPredictions);
+title("Gaussian SVM Five-Fold Validation")
+
+
+%% 3.8 Logistic and SVM Comparison
+
+% The regularized logistic classifier is evaluated separately using
+% 5-fold cross-validation so that its predictive performance can be
+% compared with the Gaussian SVM selected using Classification Learner.
+
+rng(1)
+
+logisticTemplate = templateLinear('Learner','logistic', 'Regularization','ridge');
+
+logisticCV = fitcecoc(MLTable,'LeadingCause', 'Learners',logisticTemplate, ...
+    'Coding','onevsall','CategoricalPredictors','all', ...
+    'Prior','empirical','KFold',5);
+
+logisticAccuracy = 100 * (1 - kfoldLoss(logisticCV));
+
+
+ModelComparison = table([logisticAccuracy; svmValidationAccuracy], ...
+    'RowNames',["Regularized Logistic","Gaussian SVM"], ...
+    'VariableNames',"ValidationAccuracy");
+
+ModelComparison.ValidationAccuracy = round(ModelComparison.ValidationAccuracy,1);
+
+disp(ModelComparison)
+
+
+%% 3.9 Interpretation and Limitations
+
+% The regularized logistic classifier achieved a 5-fold validation accuracy
+% of 82.5%, while the Medium Gaussian SVM achieved 86.1%.
+%
+% The higher validation accuracy of the Gaussian SVM suggests that allowing
+% nonlinear relationships between age group, sex and jurisdiction improves
+% prediction of the leading cause compared with the linear logistic model.
+%
+% Classification Learner was used to compare multiple machine learning
+% methods before selecting the Medium Gaussian SVM. The exported training
+% function allows the selected model to be reproduced directly from the
+% MATLAB script.
+%
+% The confusion matrix is used together with overall accuracy because the
+% response classes are not equally represented. In particular, lung cancer
+% contains fewer observations than the other classes, so its predictive
+% performance should be interpreted more cautiously.
+%
+% Limitations:
+%
+% 1. The model predicts the leading cause for a demographic group rather
+%    than an individual's probability of dying from a particular cause.
+%
+% 2. Predictions are based only on age group, sex and jurisdiction.
+%    Individual factors such as medical history, lifestyle and
+%    socioeconomic status are not available.
+%
+% 3. The response classes are imbalanced, particularly for lung cancer.
+%
+% 4. The data are aggregated ABS population statistics, so predictions
+%    describe population-level patterns rather than individual medical risk.
 
 
 %% University of Sydney Statement Concerning Plagiarism
